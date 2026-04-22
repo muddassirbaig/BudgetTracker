@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expense Management Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
+        
+        /* Updated Tab Styling: Dark Blue Box with White Font */
+        .tab-btn { 
+            background-color: #1e3a8a; 
+            color: white; 
+            font-weight: 600; 
+            border: 1px solid #1e3a8a;
+            border-radius: 0.5rem;
+            opacity: 0.7;
+            transition: all 0.3s ease;
+        }
+        .tab-active { 
+            background-color: #0f172a !important; 
+            color: white !important; 
+            font-weight: 800; 
+            opacity: 1 !important;
+            border: 2px solid #3b82f6 !important;
+        }
+        
+        .card { background: white; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        .hidden { display: none; }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .btn-dark-blue { background-color: #1e3a8a; color: white; transition: background 0.3s; }
+        .btn-dark-blue:hover { background-color: #172554; }
+        .btn-dark-green { background-color: #064e3b; color: white; transition: background 0.3s; }
+        .btn-dark-green:hover { background-color: #022c22; }
+        .btn-dark-red { background-color: #7f1d1d; color: white; transition: background 0.3s; }
+        .btn-dark-red:hover { background-color: #450a0a; }
+        .btn-dark-slate { background-color: #0f172a; color: white; transition: background 0.3s; }
+        .btn-dark-slate:hover { background-color: #020617; }
+        
+        /* Custom Progress Bar Colors */
+        .progress-container { height: 8px; width: 100%; border-radius: 4px; overflow: hidden; background-color: #e2e8f0; }
+        .progress-red { background-color: #ef4444; height: 100%; }
+        .progress-blue { background-color: #3b82f6; height: 100%; }
+        .progress-green { background-color: #22c55e; height: 100%; }
+    </style>
+</head>
+<body class="min-h-screen pb-20">
+
+    <!-- Login Screen -->
+    <div id="login-screen" class="fixed inset-0 bg-slate-900 flex items-center justify-center z-[100]">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-md">
+            <h2 class="text-3xl font-bold mb-6 text-center text-slate-800">Expense Manager Login</h2>
+            <div class="space-y-4">
+                <input type="password" id="login-pass" placeholder="Enter Password" class="w-full p-3 border-2 border-slate-200 rounded-lg outline-none focus:border-blue-500 transition">
+                <button onclick="checkLogin()" class="w-full btn-dark-blue py-3 rounded-lg font-bold">Login</button>
+                <p id="login-error" class="text-red-500 text-sm text-center hidden">Galat password!</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="main-app" class="hidden">
+        <header class="bg-white shadow-md sticky top-0 z-40">
+            <div class="max-w-6xl mx-auto px-4">
+                <div class="flex justify-between items-center h-16">
+                    <span class="text-xl font-extrabold text-blue-900">Expense Management Pro</span>
+                    <button onclick="logout()" class="text-xs font-bold text-red-700 bg-red-100 px-4 py-2 rounded-lg">LOGOUT</button>
+                </div>
+                <!-- Updated Navigation Tabs Styling -->
+                <nav class="flex space-x-2 pb-3 overflow-x-auto">
+                    <button onclick="switchTab('dash-tab')" id="btn-dash-tab" class="tab-btn py-2 px-6 text-sm whitespace-nowrap shadow-sm">Dashboard</button>
+                    <button onclick="switchTab('budget-tab')" id="btn-budget-tab" class="tab-btn py-2 px-6 text-sm whitespace-nowrap shadow-sm">Monthly Budget</button>
+                    <button onclick="switchTab('bank-tab')" id="btn-bank-tab" class="tab-btn py-2 px-6 text-sm whitespace-nowrap shadow-sm">Bank Accounts</button>
+                    <button onclick="switchTab('history-tab')" id="btn-history-tab" class="tab-btn py-2 px-6 text-sm whitespace-nowrap shadow-sm">Full Ledger</button>
+                </nav>
+            </div>
+        </header>
+
+        <main class="max-w-6xl mx-auto p-4 md:p-8">
+            <!-- TAB: DASHBOARD -->
+            <div id="dash-tab" class="tab-content space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4" id="dash-summary-boxes"></div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="card p-6">
+                        <h3 class="font-bold mb-4 text-slate-800">Expense Categories</h3>
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                    <div class="card p-6">
+                        <h3 class="font-bold mb-4 text-slate-800">Bank Liquidity</h3>
+                        <canvas id="bankChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: BUDGETING -->
+            <div id="budget-tab" class="tab-content hidden space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="card p-6 bg-blue-900 text-white shadow-xl cursor-pointer" onclick="promptAllocation()">
+                        <p class="text-xs font-bold opacity-80 uppercase">Allocated Budget (Click to Edit)</p>
+                        <h2 id="total-alloc-view" class="text-2xl font-extrabold mt-1">PKR 0.00</h2>
+                    </div>
+                    <div class="card p-6 border-l-8 border-red-800">
+                        <p class="text-xs text-gray-500 font-bold uppercase">Total Expenses</p>
+                        <h2 id="total-spent-view" class="text-2xl font-extrabold text-red-800">PKR 0.00</h2>
+                    </div>
+                    <div class="card p-6 border-l-8 border-green-800">
+                        <p class="text-xs text-gray-500 font-bold uppercase">Remaining Balance</p>
+                        <h2 id="total-rem-view" class="text-2xl font-extrabold text-green-800">PKR 0.00</h2>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="lg:col-span-1 space-y-4">
+                        <div class="card p-6 border-t-4 border-slate-900">
+                            <h3 class="text-lg font-bold mb-4">Cash Entry</h3>
+                            <div class="space-y-4">
+                                <input type="date" id="ex-date" class="w-full p-3 border-2 rounded-xl font-medium">
+                                <select id="ex-category" class="w-full p-3 border-2 rounded-xl font-medium"></select>
+                                <input type="number" id="ex-amount" placeholder="Enter Amount" class="w-full p-3 border-2 rounded-xl font-medium">
+                                <select id="ex-note-select" class="w-full p-3 border-2 rounded-xl font-medium"></select>
+                                <button onclick="addTransaction('debit', 'cash')" class="w-full btn-dark-slate py-4 rounded-xl font-bold shadow-lg">ADD ENTRY</button>
+                            </div>
+                        </div>
+                        <div class="flex flex-col gap-3">
+                            <button onclick="exportExcel('cash')" class="w-full btn-dark-green py-3 rounded-xl font-bold">EXPORT BUDGET EXCEL</button>
+                            <label class="w-full btn-dark-blue py-3 rounded-xl font-bold text-center cursor-pointer">
+                                IMPORT BUDGET EXCEL
+                                <input type="file" class="hidden" onchange="importExcel(this, 'cash')">
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-2 card p-6">
+                        <div class="flex justify-between items-center mb-6">
+                            <h3 class="text-xl font-bold">Budget Breakdown</h3>
+                            <button onclick="toggleManageModal()" class="btn-dark-blue px-8 py-3 rounded-xl font-bold">MANAGE ALL</button>
+                        </div>
+                        <div id="category-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: BANK ACCOUNTS -->
+            <div id="bank-tab" class="tab-content hidden space-y-6">
+                <div id="bank-dashboard" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="card p-6 border-t-4 border-blue-900">
+                        <h3 class="text-lg font-bold mb-4">Bank Transaction</h3>
+                        <div class="space-y-4">
+                            <input type="date" id="bank-date" class="w-full p-3 border-2 rounded-xl">
+                            <select id="bank-select" class="w-full p-3 border-2 rounded-xl"></select>
+                            <select id="bank-type" class="w-full p-3 border-2 rounded-xl">
+                                <option value="debit">DEBIT (PAYMENT OUT)</option>
+                                <option value="credit">CREDIT (MONEY IN)</option>
+                            </select>
+                            <input type="number" id="bank-amount" placeholder="Enter Amount" class="w-full p-3 border-2 rounded-xl">
+                            <select id="bank-note-select" class="w-full p-3 border-2 rounded-xl"></select>
+                            <button onclick="addBankTransaction()" class="w-full btn-dark-blue py-4 rounded-xl font-bold">SUBMIT BANK ENTRY</button>
+                        </div>
+                    </div>
+                    <div class="lg:col-span-2 space-y-4">
+                        <div class="flex gap-4">
+                            <button onclick="exportExcel('bank')" class="flex-1 btn-dark-green py-3 rounded-xl font-bold">EXPORT BANK EXCEL</button>
+                            <label class="flex-1 btn-dark-blue py-3 rounded-xl font-bold text-center cursor-pointer">
+                                IMPORT BANK EXCEL
+                                <input type="file" class="hidden" onchange="importExcel(this, 'bank')">
+                            </label>
+                        </div>
+                        <div class="card p-6 overflow-x-auto">
+                            <h3 class="text-lg font-bold mb-4">Recent Bank History</h3>
+                            <table class="w-full text-sm">
+                                <thead>
+                                    <tr class="text-left border-b text-gray-400">
+                                        <th class="py-2">DATE</th>
+                                        <th class="py-2">BANK NAME</th>
+                                        <th class="py-2 text-right">AMOUNT</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="bank-history-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: HISTORY -->
+            <div id="history-tab" class="tab-content hidden space-y-6">
+                <div class="card p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-xl font-bold">Comprehensive Ledger</h3>
+                        <button onclick="clearAllData()" class="btn-dark-red px-6 py-2 rounded-lg font-bold text-xs">CLEAR ALL DATA</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead class="bg-slate-900 text-white uppercase text-xs">
+                                <tr class="text-left">
+                                    <th class="p-4">Date</th>
+                                    <th class="p-4">Source/Category</th>
+                                    <th class="p-4">Type</th>
+                                    <th class="p-4">Description</th>
+                                    <th class="p-4 text-right">Amount</th>
+                                    <th class="p-4 text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="full-history-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- MODAL: Manage Items -->
+    <div id="manage-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white rounded-2xl p-6 w-full max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
+            <h2 class="text-2xl font-bold mb-6 text-center text-blue-900 uppercase">Configuration</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div>
+                    <h4 class="font-bold mb-3 border-b-2 border-blue-900 pb-2">CATEGORIES</h4>
+                    <div id="cat-list-box" class="space-y-2 mb-4"></div>
+                    <div class="flex gap-2">
+                        <input type="text" id="new-cat-name" placeholder="Add Category" class="flex-1 p-2 border-2 rounded-lg text-sm">
+                        <button onclick="addNewItem('categories', 'new-cat-name')" class="btn-dark-blue px-4 rounded-lg font-bold">+</button>
+                    </div>
+                </div>
+                <div>
+                    <h4 class="font-bold mb-3 border-b-2 border-blue-900 pb-2">DESCRIPTIONS</h4>
+                    <div id="desc-list-box" class="space-y-2 mb-4"></div>
+                    <div class="flex gap-2">
+                        <input type="text" id="new-desc-text" placeholder="Add Note" class="flex-1 p-2 border-2 rounded-lg text-sm">
+                        <button onclick="addNewItem('descriptions', 'new-desc-text')" class="btn-dark-blue px-4 rounded-lg font-bold">+</button>
+                    </div>
+                </div>
+            </div>
+            <button onclick="toggleManageModal(); updateUI();" class="w-full btn-dark-slate py-4 rounded-xl font-bold mt-8">SAVE & CLOSE</button>
+        </div>
+    </div>
+
+    <!-- MODAL: Full Edit -->
+    <div id="edit-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl border-4 border-blue-900">
+            <h2 class="text-xl font-bold mb-4 text-blue-900">EDIT ENTRY</h2>
+            <div class="space-y-4">
+                <input type="hidden" id="edit-id">
+                <input type="hidden" id="edit-source">
+                <input type="hidden" id="edit-categoryName">
+                <div><label class="text-[10px] font-bold text-gray-400 uppercase">Date</label><input type="date" id="edit-date" class="w-full p-2 border-2 rounded-lg font-bold"></div>
+                <div><label class="text-[10px] font-bold text-gray-400 uppercase">Type</label><select id="edit-type" class="w-full p-2 border-2 rounded-lg"><option value="debit">DEBIT</option><option value="credit">CREDIT</option></select></div>
+                <div><label class="text-[10px] font-bold text-gray-400 uppercase">Amount</label><input type="number" id="edit-amount" class="w-full p-2 border-2 rounded-lg font-bold"></div>
+                <div><label class="text-[10px] font-bold text-gray-400 uppercase">Description</label><select id="edit-note" class="w-full p-2 border-2 rounded-lg"></select></div>
+                <div class="flex gap-3 mt-6">
+                    <button onclick="toggleEditModal()" class="flex-1 bg-gray-200 py-3 rounded-lg font-bold text-gray-600">CANCEL</button>
+                    <button onclick="saveEdit()" class="flex-1 btn-dark-blue py-3 rounded-lg font-bold">SAVE CHANGES</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const APP_ID = 'budget-tracker-v3-1';
+        const APP_PASSWORD = "Pwd@0487";
+
+        let state = {
+            allocation: JSON.parse(localStorage.getItem(`${APP_ID}_alloc`)) || 0,
+            categories: JSON.parse(localStorage.getItem(`${APP_ID}_cats`)) || [],
+            descriptions: JSON.parse(localStorage.getItem(`${APP_ID}_descs`)) || ["General Expense", "Monthly Bill", "Cash Out", "Deposit"],
+            banks: JSON.parse(localStorage.getItem(`${APP_ID}_banks`)) || [
+                { id: 'mbl-dmc', name: 'MBL-DMC', opening: 0, current: 0 },
+                { id: 'mbl-kc', name: 'MBL-KC', opening: 0, current: 0 },
+                { id: 'ubl-dmc', name: 'UBL-DMC', opening: 0, current: 0 }
+            ],
+            transactions: JSON.parse(localStorage.getItem(`${APP_ID}_history`)) || []
+        };
+
+        if(state.categories.length === 0) {
+            state.categories = ["Grocery", "School Fee", "Ammi Expense", "Transportation", "My Expense", "Water Expense", "Sadaqah"]
+                .map(name => ({ id: Date.now()+Math.random(), name, budget: 0, spent: 0 }));
+        }
+
+        let catChart, bankChart;
+
+        function checkLogin() {
+            if (document.getElementById('login-pass').value === APP_PASSWORD) {
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('main-app').classList.remove('hidden');
+                initApp();
+            } else { document.getElementById('login-error').classList.remove('hidden'); }
+        }
+        function logout() { location.reload(); }
+
+        function initApp() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('ex-date').value = today;
+            document.getElementById('bank-date').value = today;
+            updateUI();
+        }
+
+        function formatPKR(val) {
+            return "PKR " + parseFloat(val || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function switchTab(id) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+            document.querySelectorAll('nav button').forEach(b => {
+                b.classList.remove('tab-active');
+            });
+            document.getElementById(`btn-${id}`).classList.add('tab-active');
+            updateUI();
+        }
+
+        function promptAllocation() {
+            const val = prompt("Enter Monthly Allocated Budget:", state.allocation);
+            if (val !== null) updateAllocation(val);
+        }
+
+        function updateUI() {
+            state.transactions.sort((a,b) => new Date(b.date) - new Date(a.date));
+            let totalSpent = state.categories.reduce((a,b) => a + b.spent, 0);
+            
+            document.getElementById('total-spent-view').innerText = formatPKR(totalSpent);
+            document.getElementById('total-rem-view').innerText = formatPKR(state.allocation - totalSpent);
+            document.getElementById('total-alloc-view').innerText = formatPKR(state.allocation);
+
+            // Dropdowns
+            const sortedCats = [...state.categories].sort((a,b) => a.name.localeCompare(b.name));
+            document.getElementById('ex-category').innerHTML = sortedCats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+            document.getElementById('bank-select').innerHTML = state.banks.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+            
+            const sortedDescs = [...state.descriptions].sort();
+            document.getElementById('ex-note-select').innerHTML = sortedDescs.map(d => `<option value="${d}">${d}</option>`).join('');
+            document.getElementById('bank-note-select').innerHTML = sortedDescs.map(d => `<option value="${d}">${d}</option>`).join('');
+
+            // Grids & Tables with Dynamic Progress Bars
+            document.getElementById('category-grid').innerHTML = sortedCats.map(cat => {
+                let barHtml = '';
+                if (cat.budget === 0) {
+                    barHtml = `<div class="progress-container mt-2"><div class="progress-green" style="width:100%"></div></div>`;
+                } else {
+                    const spentPct = Math.min((cat.spent / cat.budget) * 100, 100);
+                    if (cat.spent === 0) {
+                        barHtml = `<div class="progress-container mt-2"><div class="progress-blue" style="width:100%"></div></div>`;
+                    } else {
+                        barHtml = `
+                            <div class="progress-container mt-2 flex">
+                                <div class="progress-red" style="width:${spentPct}%"></div>
+                                <div class="progress-blue" style="width:${100 - spentPct}%"></div>
+                            </div>`;
+                    }
+                }
+
+                return `
+                <div class="p-4 border-2 rounded-2xl bg-white shadow-sm">
+                    <div class="flex justify-between items-center">
+                        <div><p class="font-bold text-blue-900">${cat.name}</p><p class="text-[10px] font-bold text-gray-400">BUDGET: ${formatPKR(cat.budget)}</p></div>
+                        <div class="text-right"><p class="font-extrabold text-red-700">${formatPKR(cat.spent)}</p></div>
+                    </div>
+                    ${barHtml}
+                </div>
+            `}).join('');
+
+            // Updated Bank Dashboard with Dark Blue names and Large Opening Balance font
+            document.getElementById('bank-dashboard').innerHTML = state.banks.map(b => `
+                <div class="card p-5 border-t-8 border-blue-900">
+                    <p class="text-xs font-black text-blue-900 uppercase">${b.name}</p>
+                    <div class="mt-4 space-y-3">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-bold text-gray-500">OPENING:</span>
+                            <div class="flex items-center gap-1">
+                                <span class="text-[10px] text-gray-400 font-bold">PKR</span>
+                                <input type="number" onchange="updateOpening('${b.id}', this.value)" value="${b.opening||"0"}" 
+                                    class="w-32 text-right border-b-2 border-slate-100 outline-none font-black text-blue-800 text-xl focus:border-blue-500 transition">
+                            </div>
+                        </div>
+                        <div class="flex justify-between font-black text-blue-900 pt-3 border-t-2">
+                            <span class="text-xs uppercase">CURRENT:</span>
+                            <span class="text-xl">${formatPKR(b.current)}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('') + `<div class="card p-5 bg-slate-900 text-white flex flex-col justify-center shadow-2xl"><p class="text-xs font-bold opacity-70">TOTAL CASH</p><h2 class="text-xl font-black">${formatPKR(state.banks.reduce((a,b)=>a+b.current,0))}</h2></div>`;
+
+            document.getElementById('dash-summary-boxes').innerHTML = state.banks.map(b => `
+                <div class="card p-5"><p class="text-[10px] font-bold text-blue-900">${b.name}</p><h4 class="text-lg font-black text-blue-900">${formatPKR(b.current)}</h4></div>
+            `).join('') + `<div class="card p-5 border-l-8 border-green-800"><p class="text-[10px] font-bold text-gray-400">SURPLUS</p><h4 class="text-lg font-black text-green-800">${formatPKR(state.allocation - totalSpent)}</h4></div>`;
+
+            document.getElementById('bank-history-list').innerHTML = state.transactions.filter(t => t.source !== 'cash').slice(0, 10).map(t => `
+                <tr class="border-b"><td class="py-3 text-xs font-bold">${t.date}</td><td class="py-3 font-bold text-blue-900">${t.categoryName}</td><td class="py-3 text-right font-black ${t.type==='credit'?'text-blue-700':'text-red-700'}">${t.type==='credit'?'+':'-'}${formatPKR(t.amount)}</td></tr>
+            `).join('');
+
+            document.getElementById('full-history-list').innerHTML = state.transactions.map(t => `
+                <tr class="border-b hover:bg-slate-50 transition">
+                    <td class="p-4 text-xs font-bold">${t.date}</td>
+                    <td class="p-4 font-black text-slate-800">${t.categoryName}</td>
+                    <td class="p-4 text-[10px] font-black uppercase ${t.type==='credit'?'text-blue-700':'text-red-700'}">${t.type}</td>
+                    <td class="p-4 text-xs font-bold text-black">${t.note}</td>
+                    <td class="p-4 text-right font-black text-slate-900">${formatPKR(t.amount)}</td>
+                    <td class="p-4 text-center flex justify-center gap-2">
+                        <button onclick="openEditModal(${t.id})" class="btn-dark-blue px-3 py-1 rounded text-[10px] font-bold">EDIT</button>
+                        <button onclick="deleteTx(${t.id})" class="btn-dark-red px-3 py-1 rounded text-[10px] font-bold">DELETE</button>
+                    </td>
+                </tr>
+            `).join('');
+            refreshCharts();
+        }
+
+        function addTransaction(type, source) {
+            const amount = parseFloat(document.getElementById('ex-amount').value);
+            if (!amount) return;
+            const cat = state.categories.find(c => c.id == document.getElementById('ex-category').value);
+            state.transactions.unshift({ id: Date.now(), date: document.getElementById('ex-date').value, categoryName: cat.name, source, type, amount, note: document.getElementById('ex-note-select').value });
+            if (type === 'debit') cat.spent += amount;
+            document.getElementById('ex-amount').value = "";
+            save(); updateUI();
+        }
+
+        function addBankTransaction() {
+            const amount = parseFloat(document.getElementById('bank-amount').value);
+            if (!amount) return;
+            const bank = state.banks.find(b => b.id === document.getElementById('bank-select').value);
+            const type = document.getElementById('bank-type').value;
+            state.transactions.unshift({ id: Date.now(), date: document.getElementById('bank-date').value, categoryName: `Bank: ${bank.name}`, source: bank.id, type, amount, note: document.getElementById('bank-note-select').value });
+            if (type === 'debit') bank.current -= amount; else bank.current += amount;
+            document.getElementById('bank-amount').value = "";
+            save(); updateUI();
+        }
+
+        function deleteTx(id) {
+            const idx = state.transactions.findIndex(t => t.id === id);
+            const t = state.transactions[idx];
+            if (t.source === 'cash') {
+                const cat = state.categories.find(c => c.name === t.categoryName);
+                if (cat) cat.spent -= t.amount;
+            } else {
+                const bank = state.banks.find(b => b.id === t.source);
+                if (bank) { if (t.type === 'debit') bank.current += t.amount; else bank.current -= t.amount; }
+            }
+            state.transactions.splice(idx, 1);
+            save(); updateUI();
+        }
+
+        function openEditModal(id) {
+            const t = state.transactions.find(tx => tx.id === id);
+            document.getElementById('edit-id').value = id;
+            document.getElementById('edit-date').value = t.date;
+            document.getElementById('edit-source').value = t.source;
+            document.getElementById('edit-categoryName').value = t.categoryName;
+            document.getElementById('edit-type').value = t.type;
+            document.getElementById('edit-amount').value = t.amount;
+            document.getElementById('edit-note').innerHTML = state.descriptions.map(d => `<option value="${d}" ${d===t.note?'selected':''}>${d}</option>`).join('');
+            document.getElementById('edit-modal').classList.remove('hidden');
+        }
+
+        function toggleEditModal() { document.getElementById('edit-modal').classList.add('hidden'); }
+
+        function saveEdit() {
+            const id = parseFloat(document.getElementById('edit-id').value);
+            const oldTx = state.transactions.find(t => t.id === id);
+            if (!oldTx) return;
+
+            // 1. Revert Old Balances
+            if (oldTx.source === 'cash') {
+                const cat = state.categories.find(c => c.name === oldTx.categoryName);
+                if (cat) cat.spent -= oldTx.amount;
+            } else {
+                const bank = state.banks.find(b => b.id === oldTx.source);
+                if (bank) { if (oldTx.type === 'debit') bank.current += oldTx.amount; else bank.current -= oldTx.amount; }
+            }
+
+            // 2. Update Transaction Data
+            oldTx.date = document.getElementById('edit-date').value;
+            oldTx.type = document.getElementById('edit-type').value;
+            oldTx.amount = parseFloat(document.getElementById('edit-amount').value);
+            oldTx.note = document.getElementById('edit-note').value;
+
+            // 3. Apply New Balances
+            if (oldTx.source === 'cash') {
+                const cat = state.categories.find(c => c.name === oldTx.categoryName);
+                if (cat) cat.spent += oldTx.amount;
+            } else {
+                const bank = state.banks.find(b => b.id === oldTx.source);
+                if (bank) { if (oldTx.type === 'debit') bank.current -= oldTx.amount; else bank.current += oldTx.amount; }
+            }
+
+            toggleEditModal();
+            save(); updateUI();
+        }
+
+        function exportExcel(type) {
+            const filtered = state.transactions.filter(t => type === 'cash' ? t.source === 'cash' : t.source !== 'cash');
+            const data = filtered.map(t => ({ Date: t.date, Title: t.categoryName, Type: t.type, Description: t.note, Amount: t.amount }));
+            const ws = XLSX.utils.json_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Transactions");
+            XLSX.writeFile(wb, `${type}_tracker_${new Date().toISOString().split('T')[0]}.xlsx`);
+        }
+
+        function excelDateToJS(serial) {
+            if (typeof serial === 'string' && serial.includes('-')) return serial;
+            const date = new Date((serial - 25569) * 86400 * 1000);
+            return date.toISOString().split('T')[0];
+        }
+
+        function importExcel(input, type) {
+            const file = input.files[0];
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, {type: 'array'});
+                const json = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+                
+                json.forEach(row => {
+                    const amount = parseFloat(row.Amount);
+                    const txType = row.Type.toLowerCase();
+                    const cleanDate = excelDateToJS(row.Date);
+                    
+                    const newTx = { id: Date.now() + Math.random(), date: cleanDate, categoryName: row.Title, source: type === 'cash' ? 'cash' : 'imported-bank', type: txType, amount: amount, note: row.Description || "Imported" };
+                    state.transactions.unshift(newTx);
+                    
+                    if (type === 'cash') {
+                        const cat = state.categories.find(c => c.name === row.Title);
+                        if (cat && txType === 'debit') cat.spent += amount;
+                    } else {
+                        const bank = state.banks.find(b => row.Title.includes(b.name)) || state.banks[0];
+                        newTx.source = bank.id;
+                        if (txType === 'debit') bank.current -= amount; else bank.current += amount;
+                    }
+                });
+                save(); updateUI();
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function renderSettingsLists() {
+            document.getElementById('cat-list-box').innerHTML = state.categories.sort((a,b)=>a.name.localeCompare(b.name)).map(c => `
+                <div class="flex items-center gap-2 p-3 bg-slate-50 rounded-xl border-2">
+                    <span class="flex-1 font-bold text-xs">${c.name}</span>
+                    <input type="number" onchange="state.categories.find(x=>x.id==${c.id}).budget=parseFloat(this.value)||0; save();" value="${c.budget||""}" class="w-24 p-1 border rounded font-bold text-xs" placeholder="Budget">
+                    <button onclick="state.categories=state.categories.filter(x=>x.id!=${c.id}); save(); renderSettingsLists();" class="text-red-700 font-black px-2">×</button>
+                </div>`).join('');
+            document.getElementById('desc-list-box').innerHTML = state.descriptions.sort().map((d, i) => `
+                <div class="flex items-center gap-2 p-3 bg-slate-50 rounded-xl border-2"><span class="flex-1 text-xs font-bold">${d}</span><button onclick="state.descriptions.splice(${i},1); save(); renderSettingsLists();" class="text-red-700 font-black px-2">×</button></div>`).join('');
+        }
+
+        function addNewItem(type, inputId) {
+            const val = document.getElementById(inputId).value; if (!val) return;
+            if (type === 'categories') state.categories.push({ id: Date.now(), name: val, budget: 0, spent: 0 });
+            else state.descriptions.push(val);
+            document.getElementById(inputId).value = ""; save(); renderSettingsLists();
+        }
+
+        function save() {
+            localStorage.setItem(`${APP_ID}_alloc`, JSON.stringify(state.allocation));
+            localStorage.setItem(`${APP_ID}_cats`, JSON.stringify(state.categories));
+            localStorage.setItem(`${APP_ID}_descs`, JSON.stringify(state.descriptions));
+            localStorage.setItem(`${APP_ID}_banks`, JSON.stringify(state.banks));
+            localStorage.setItem(`${APP_ID}_history`, JSON.stringify(state.transactions));
+        }
+
+        function updateOpening(id, val) { const b = state.banks.find(x=>x.id===id); const old = b.opening; b.opening = parseFloat(val)||0; b.current += (b.opening-old); save(); updateUI(); }
+        function updateAllocation(v) { state.allocation = parseFloat(v)||0; save(); updateUI(); }
+        function toggleManageModal() { document.getElementById('manage-modal').classList.toggle('hidden'); if(!document.getElementById('manage-modal').classList.contains('hidden')) renderSettingsLists(); }
+        function clearAllData() { if(confirm('SARA DATA DELETE KAREN?')) { localStorage.clear(); location.reload(); } }
+
+        function refreshCharts() {
+            const ctx1 = document.getElementById('categoryChart').getContext('2d');
+            const ctx2 = document.getElementById('bankChart').getContext('2d');
+            if (catChart) catChart.destroy(); if (bankChart) bankChart.destroy();
+            const spentCats = state.categories.filter(c => c.spent > 0);
+            catChart = new Chart(ctx1, { type: 'pie', data: { labels: spentCats.map(c=>c.name), datasets: [{ data: spentCats.map(c=>c.spent), backgroundColor: ['#1e3a8a', '#7f1d1d', '#064e3b', '#f59e0b', '#4338ca', '#db2777', '#111827'] }] } });
+            bankChart = new Chart(ctx2, { type: 'bar', data: { labels: state.banks.map(b=>b.name), datasets: [{ label: 'Liquidity', data: state.banks.map(b=>b.current), backgroundColor: '#1e3a8a' }] } });
+        }
+    </script>
+</body>
+</html>
